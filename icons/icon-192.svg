@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" fill="none">
+  <circle cx="96" cy="96" r="88" fill="#dc2626"/>
+  <path d="M96 40 L100 70 L96 75 L92 70 Z" fill="#166534"/>
+  <ellipse cx="96" cy="100" rx="50" ry="55" fill="#b91c1c"/>
+  <text x="96" y="115" text-anchor="middle" font-family="system-ui, sans-serif" font-size="48" font-weight="bold" fill="white">T</text>
+</svg>

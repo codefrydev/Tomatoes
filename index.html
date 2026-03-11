@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tomatoes</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#000000">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/main.css">
+</head>
+<body id="app-body" class="font-sans min-h-screen text-black bg-white transition-colors duration-300">
+
+    <!-- SVG filter for glass distortion (backdrop displacement); works in Chromium -->
+    <svg aria-hidden="true" style="position: absolute; width: 0; height: 0;">
+      <defs>
+        <filter id="glass-distort" color-interpolation-filters="sRGB">
+          <feTurbulence type="fractalNoise" baseFrequency="0.012 0.02" numOctaves="2" result="noise" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" xChannelSelector="R" yChannelSelector="G" scale="12" result="disp" />
+          <feGaussianBlur in="disp" stdDeviation="2" result="blurred" />
+        </filter>
+      </defs>
+    </svg>
+
+    <!-- Sticky top bar (page title) -->
+    <div id="sticky-top-bar" class="sticky-bar sticky-top">
+        <canvas id="sticky-top-bar-glass" aria-hidden="true"></canvas>
+        <div class="sticky-bar-content">
+            <span id="sticky-top-bar-title" class="sticky-bar-title">Tomatoes — Focus</span>
+            <div id="sticky-top-bar-nav" class="sticky-bar-nav hidden">
+                <button type="button" id="sticky-btn-open-stats" class="sticky-bar-btn hover:text-gray-500 transition-colors">[ STATS ]</button>
+                <button type="button" id="sticky-btn-open-settings" class="sticky-bar-btn hover:text-gray-500 transition-colors">[ SETTINGS ]</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sticky bottom bar (primary action) -->
+    <div id="sticky-bottom-bar" class="sticky-bar sticky-bottom">
+        <canvas id="sticky-bottom-bar-glass" aria-hidden="true"></canvas>
+        <div class="sticky-bar-content">
+            <span id="sticky-bottom-bar-left" class="sticky-bottom-bar-left"></span>
+            <div id="sticky-bottom-bar-actions"></div>
+        </div>
+    </div>
+
+    <!-- ==================== VIEW: INTENT ==================== -->
+    <div id="view-intent" class="view active flex-col justify-between min-h-screen p-2 px-4 sm:p-6 md:p-16">
+        <!-- Nav/title in sticky top bar only -->
+        <div id="restore-session-banner" class="restore-session-banner hidden mb-4 p-4 rounded-lg uppercase tracking-tighter text-sm font-bold">
+            <span>Previous session found.</span>
+            <button type="button" id="btn-restore-session" class="ml-4 underline hover:text-accent">Restore</button>
+            <button type="button" id="btn-dismiss-session" class="ml-2 text-gray-500 hover:text-black">Dismiss</button>
+        </div>
+        
+        <div class="flex-grow flex flex-col justify-center w-full max-w-6xl py-12 task-input-wrap">
+            <label class="uppercase tracking-tighter text-xs font-bold mb-4 text-gray-500">What are you focusing on?</label>
+            <div class="relative w-full">
+                <input 
+                    type="text" 
+                    id="task-input"
+                    autofocus
+                    placeholder="Enter task and press Start"
+                    class="text-3xl sm:text-5xl md:text-7xl lg:text-8xl font-bold tracking-tighter outline-none bg-transparent w-full placeholder-gray-200"
+                    autocomplete="off"
+                />
+                <div id="recent-tasks-dropdown" class="hidden absolute left-0 right-0 top-full mt-2 z-20 max-h-48 overflow-y-auto rounded-lg border border-black/10 shadow-xl recent-tasks-dropdown-glass"></div>
+            </div>
+        </div>
+
+        <!-- Hint and Start are in sticky bottom bar on intent view -->
+        <div class="hidden" aria-hidden="true">
+            <button type="button" id="btn-engage" aria-label="Start focus session" disabled>[ START ]</button>
+        </div>
+    </div>
+
+    <!-- ==================== VIEW: STATS & SYNC ==================== -->
+    <div id="view-stats" class="view flex-col min-h-screen p-6 md:p-16 overflow-y-auto">
+        <!-- Title and actions in sticky bars only -->
+        <div class="flex-grow flex flex-col justify-center max-w-6xl w-full mx-auto py-8">
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-12 mb-16 md:mb-20 border-b-2 border-black pb-12 md:pb-16">
+                <!-- Stat Block 1 -->
+                <div>
+                    <span class="uppercase tracking-tighter text-sm font-bold text-gray-500 block mb-2">Total Focus Time</span>
+                    <h2 id="stat-time" class="text-5xl md:text-8xl font-bold tracking-tighter leading-none">0h</h2>
+                    <span id="stat-time-mins" class="uppercase tracking-tighter text-xs font-bold text-gray-400 block mt-2">0 Minutes</span>
+                </div>
+                
+                <!-- Stat Block 2 -->
+                <div>
+                    <span class="uppercase tracking-tighter text-sm font-bold text-gray-500 block mb-2">Sessions Completed</span>
+                    <h2 id="stat-sessions" class="text-5xl md:text-8xl font-bold tracking-tighter leading-none">0</h2>
+                    <span class="uppercase tracking-tighter text-xs font-bold text-gray-400 block mt-2">Pomodoros</span>
+                </div>
+
+                <!-- Stat Block 3 -->
+                <div>
+                    <span class="uppercase tracking-tighter text-sm font-bold text-gray-500 block mb-2">Distractions Logged</span>
+                    <h2 id="stat-distractions" class="text-5xl md:text-8xl font-bold tracking-tighter leading-none text-accent">0</h2>
+                    <span class="uppercase tracking-tighter text-xs font-bold text-gray-400 block mt-2">Logged</span>
+                </div>
+            </div>
+
+            <!-- Pomodoros per day chart -->
+            <div class="mb-12">
+                <h3 class="text-lg font-bold tracking-tighter uppercase border-b-2 border-black pb-2 mb-4">Pomodoros per day</h3>
+                <div class="flex items-end gap-1 h-32 mb-2" id="chart-bars"></div>
+                <div class="flex justify-between text-xs font-bold tracking-tighter uppercase text-gray-500" id="chart-labels"></div>
+            </div>
+
+            <!-- History by day -->
+            <div class="mb-12">
+                <h3 class="text-lg font-bold tracking-tighter uppercase border-b-2 border-black pb-2 mb-4">Last 7 days</h3>
+                <div id="stats-by-day" class="space-y-2 text-sm font-bold tracking-tighter uppercase"></div>
+            </div>
+
+            <!-- Storage & Export -->
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
+                <div>
+                    <span class="uppercase tracking-tighter text-sm font-bold text-gray-500 block mb-1">Storage Status</span>
+                    <h3 class="text-lg md:text-2xl font-bold tracking-tighter uppercase text-green-600">LOCAL CACHE ACTIVE</h3>
+                    <p class="text-xs text-gray-400 tracking-tighter font-bold uppercase mt-1">Data saved securely to this browser instance.</p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ==================== VIEW: SETTINGS ==================== -->
+    <div id="view-settings" class="view flex-col min-h-screen p-6 md:p-16 overflow-y-auto">
+        <!-- Title and Save in sticky bars only -->
+        <div class="flex-grow grid grid-cols-1 lg:grid-cols-2 gap-x-16 gap-y-12 max-w-6xl pb-8">
+            
+            <!-- SECTION 1: Temporal Parameters -->
+            <div>
+                <h3 class="text-lg font-bold tracking-tighter uppercase border-b-2 border-black pb-2 mb-6">Durations</h3>
+                <div class="space-y-6">
+                    <div class="flex items-center justify-between gap-4">
+                        <div>
+                            <span class="uppercase tracking-tighter font-bold block text-sm sm:text-base">Focus</span>
+                            <span class="text-xs text-gray-500 block">Minutes</span>
+                        </div>
+                        <input type="number" id="set-focus" class="minimal-input text-xl sm:text-2xl w-16 sm:w-20" min="1" max="120">
+                    </div>
+                    <div class="flex items-center justify-between gap-4">
+                        <div>
+                            <span class="uppercase tracking-tighter font-bold block text-sm sm:text-base text-gray-600">Short break</span>
+                            <span class="text-xs text-gray-500 block">Minutes</span>
+                        </div>
+                        <input type="number" id="set-short" class="minimal-input text-xl sm:text-2xl w-16 sm:w-20 text-gray-600" min="1" max="30">
+                    </div>
+                    <div class="flex items-center justify-between gap-4">
+                        <div>
+                            <span class="uppercase tracking-tighter font-bold block text-sm sm:text-base text-gray-600">Long break</span>
+                            <span class="text-xs text-gray-500 block">Minutes</span>
+                        </div>
+                        <input type="number" id="set-long" class="minimal-input text-xl sm:text-2xl w-16 sm:w-20 text-gray-600" min="1" max="60">
+                    </div>
+                    <div class="flex items-center justify-between pt-4 gap-4">
+                        <div>
+                            <span class="uppercase tracking-tighter font-bold block text-sm sm:text-base">Sessions before long break</span>
+                            <span class="text-xs text-gray-500 block">Number of pomodoros</span>
+                        </div>
+                        <input type="number" id="set-interval" class="minimal-input text-xl sm:text-2xl w-16 sm:w-20" min="1" max="10">
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION 2: Automation Protocol -->
+            <div>
+                <h3 class="text-lg font-bold tracking-tighter uppercase border-b-2 border-black pb-2 mb-6">Automation</h3>
+                <div class="space-y-6">
+                    <label class="flex justify-between items-center cursor-pointer group gap-4">
+                        <div>
+                            <span class="uppercase tracking-tighter font-bold block text-sm sm:text-base group-hover:text-accent transition-colors">Auto-start break</span>
+                            <span class="text-xs text-gray-500 block">Start break when focus ends</span>
+                        </div>
+                        <input type="checkbox" id="set-auto-break" class="minimal">
+                    </label>
+                    <label class="flex justify-between items-center cursor-pointer group gap-4">
+                        <div>
+                            <span class="uppercase tracking-tighter font-bold block text-sm sm:text-base group-hover:text-accent transition-colors">Auto-start focus</span>
+                            <span class="text-xs text-gray-500 block">Resume focus when break ends</span>
+                        </div>
+                        <input type="checkbox" id="set-auto-focus" class="minimal">
+                    </label>
+                </div>
+            </div>
+
+            <!-- SECTION 3: Acoustic Environment -->
+            <div class="lg:col-span-2">
+                <h3 class="text-lg font-bold tracking-tighter uppercase border-b-2 border-black pb-2 mb-6">Sound</h3>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-16 gap-y-8">
+                    <div class="space-y-6">
+                        <div class="flex flex-col space-y-3">
+                            <div>
+                                <span class="uppercase tracking-tighter font-bold block text-sm sm:text-base">Focus sound</span>
+                                <span class="text-xs text-gray-500 block">Ambient background</span>
+                            </div>
+                            <select id="set-sound-focus" class="minimal-select text-base sm:text-lg w-full">
+                                <option value="none">Disabled / Silence</option>
+                                <option value="brown">Brown Noise (Deep)</option>
+                                <option value="pink">Pink Noise (Balanced)</option>
+                                <option value="white">White Noise (Static)</option>
+                                <option value="rain">Synthetic Rain</option>
+                                <option value="custom">Load Custom File</option>
+                            </select>
+                        </div>
+                        <div id="custom-file-container" class="hidden pl-4 border-l-2 border-gray-200 py-2">
+                            <span class="uppercase tracking-tighter font-bold block text-xs text-gray-600 mb-2">Select Audio File</span>
+                            <input type="file" id="set-custom-file" accept="audio/*" class="minimal-file text-xs sm:text-sm font-bold uppercase tracking-tighter text-gray-500 w-full">
+                            <p id="custom-file-status" class="text-xs text-accent mt-2 hidden uppercase tracking-tighter font-bold">Please select a file to use Custom Audio.</p>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="flex justify-between items-center cursor-pointer group gap-4">
+                            <div>
+                                <span class="uppercase tracking-tighter font-bold block text-sm sm:text-base group-hover:text-accent transition-colors">Alarm when phase ends</span>
+                                <span class="text-xs text-gray-500 block">Beep when focus or break ends</span>
+                            </div>
+                            <input type="checkbox" id="set-sound-alarm" class="minimal">
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Shortcuts -->
+            <div>
+                <h3 class="text-lg font-bold tracking-tighter uppercase border-b-2 border-black pb-2 mb-6">Keyboard shortcuts</h3>
+                <p class="text-sm text-gray-500 uppercase tracking-tighter">Timer: Space = Pause/Resume · Escape = Cancel</p>
+            </div>
+
+            <!-- Theme -->
+            <div>
+                <h3 class="text-lg font-bold tracking-tighter uppercase border-b-2 border-black pb-2 mb-6">Theme</h3>
+                <div class="flex flex-col gap-4">
+                    <div>
+                        <label class="uppercase tracking-tighter font-bold block text-sm mb-1">Appearance</label>
+                        <select id="set-theme" class="minimal-select text-base w-full max-w-xs">
+                            <option value="light">Light</option>
+                            <option value="dark">Dark</option>
+                            <option value="system">System</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="uppercase tracking-tighter font-bold block text-sm mb-1">Accent color</label>
+                        <select id="set-theme-color" class="minimal-select text-base w-full max-w-xs">
+                            <option value="red">Red</option>
+                            <option value="blue">Blue</option>
+                            <option value="green">Green</option>
+                            <option value="purple">Purple</option>
+                            <option value="orange">Orange</option>
+                            <option value="teal">Teal</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Background -->
+            <div>
+                <h3 class="text-lg font-bold tracking-tighter uppercase border-b-2 border-black pb-2 mb-6">Background</h3>
+                <div class="flex flex-col gap-4">
+                    <div>
+                        <label class="uppercase tracking-tighter font-bold block text-sm mb-1">Preset wallpaper</label>
+                        <select id="set-background-preset" class="minimal-select text-base w-full max-w-xs">
+                            <option value="none">None</option>
+                            <option value="sunset">Sunset</option>
+                            <option value="ocean">Ocean</option>
+                            <option value="forest">Forest</option>
+                            <option value="lavender">Lavender</option>
+                            <option value="slate">Slate</option>
+                            <option value="aurora">Aurora</option>
+                            <option value="warm-sand">Warm sand</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="uppercase tracking-tighter font-bold block text-sm mb-1">Custom image</label>
+                        <input type="file" id="set-background-custom" accept="image/*" class="minimal-file text-sm w-full">
+                        <p class="text-xs text-gray-500 mt-1 uppercase tracking-tighter">Custom image overrides preset.</p>
+                        <div id="background-custom-actions" class="mt-2 flex items-center gap-2 hidden">
+                            <button type="button" id="btn-clear-background" class="text-sm font-bold uppercase tracking-tighter hover:text-accent">Clear custom image</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ==================== VIEW: TIMER ==================== -->
+    <div id="view-timer" class="view flex-col justify-between min-h-screen p-6 md:p-16">
+        <!-- Phase title and actions in sticky bars only; keep elements for updateTimerUI -->
+        <div class="hidden" aria-hidden="true">
+            <span id="timer-module-text">Focus</span>
+            <span id="pomodoro-counter">SESSION 1/4</span>
+            <span id="timer-status-text">ACTIVE IN PROGRESS</span>
+            <button type="button" id="btn-cancel-task" aria-label="Cancel session and return to task list">[ ABORT ]</button>
+            <button type="button" id="btn-distracted">[ I AM DISTRACTED ]</button>
+        </div>
+        <div class="flex-grow flex flex-col justify-center items-center py-12">
+            <div id="time-display" class="text-[25vw] sm:text-[20vw] lg:text-[15vw] leading-none font-bold tracking-tighter select-none tabular-nums text-center w-full transition-opacity duration-300">
+                25:00
+            </div>
+            <p class="mt-4 uppercase tracking-tighter text-sm font-bold text-gray-500"><span id="current-task-display">TASK</span></p>
+            <button 
+                id="btn-timer-action"
+                aria-label="Pause or start timer"
+                class="mt-8 text-xl sm:text-3xl md:text-5xl font-bold uppercase tracking-tighter hover:text-accent transition-colors hidden"
+            >
+                [ START ]
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== VIEW: INTERCEPTED ==================== -->
+    <div id="view-intercepted" class="view flex-col justify-between min-h-screen p-6 md:p-16">
+        <!-- Title and actions in sticky bars only; keep elements for getInterceptElements -->
+        <div class="hidden" aria-hidden="true">
+            <button type="button" id="btn-intercept-cancel">[ CANCEL ]</button>
+            <button type="button" id="btn-intercept-return">[ BACK TO FOCUS ]</button>
+        </div>
+        <div class="flex-grow flex flex-col justify-center max-w-4xl py-12">
+            <div id="intercept-input-area">
+                <label class="uppercase tracking-tighter text-xs font-bold mb-4 text-gray-400 block">What distracted you?</label>
+                <input 
+                    type="text" 
+                    id="distraction-input"
+                    placeholder="Type and press Enter or click Submit"
+                    class="text-2xl sm:text-3xl md:text-5xl font-bold tracking-tighter outline-none bg-transparent w-full"
+                />
+                <div class="mt-4 flex flex-wrap items-center gap-3">
+                    <button type="button" id="btn-intercept-submit" class="text-lg sm:text-xl font-bold uppercase tracking-tighter border-2 border-white px-4 py-2 hover:bg-white hover:text-black transition-colors">
+                        [ SUBMIT ]
+                    </button>
+                    <p class="text-xs text-gray-500 uppercase tracking-tighter">Or press Enter</p>
+                </div>
+            </div>
+
+            <div id="intercept-result" class="space-y-8 md:space-y-12 hidden">
+                <div>
+                    <span class="uppercase tracking-tighter text-xs font-bold text-gray-500 block mb-2">You Thought:</span>
+                    <p id="result-thought" class="text-lg md:text-xl text-gray-400 tracking-tight line-through"></p>
+                </div>
+                <div>
+                    <span class="uppercase tracking-tighter text-xs font-bold text-accent block mb-2">Directive:</span>
+                    <h2 id="result-directive" class="text-2xl sm:text-4xl md:text-5xl lg:text-6xl font-bold tracking-tighter uppercase leading-tight text-white"></h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom popup (replaces alert/confirm) -->
+    <div id="custom-popup-overlay" class="custom-popup-overlay hidden" aria-hidden="true">
+        <div id="custom-popup" class="custom-popup" role="dialog" aria-modal="true" aria-labelledby="custom-popup-message">
+            <p id="custom-popup-message" class="custom-popup-message"></p>
+            <div id="custom-popup-buttons" class="custom-popup-buttons"></div>
+        </div>
+    </div>
+
+    <script type="x-shader/x-fragment" id="fragShader">
+  precision mediump float;
+
+  uniform vec3 iResolution;
+  uniform float iTime;
+  uniform vec4 iMouse;
+  uniform sampler2D iChannel0;
+
+  void mainImage(out vec4 fragColor, in vec2 fragCoord)
+  {
+    const float NUM_ZERO = 0.0;
+    const float NUM_ONE = 1.0;
+    const float NUM_HALF = 0.5;
+    const float NUM_TWO = 2.0;
+    const float SAMPLE_RANGE = 4.0;
+    const float SAMPLE_OFFSET = 0.5;
+    const float GRADIENT_RANGE = 0.2;
+    const float GRADIENT_OFFSET = 0.1;
+    const float LIGHTING_INTENSITY = 0.3;
+
+    vec2 uv = fragCoord / iResolution.xy;
+    vec2 lens = uv;
+
+    float total = NUM_ZERO;
+    fragColor = vec4(NUM_ZERO);
+    for (float x = -SAMPLE_RANGE; x <= SAMPLE_RANGE; x++) {
+      for (float y = -SAMPLE_RANGE; y <= SAMPLE_RANGE; y++) {
+        vec2 offset = vec2(x, y) * SAMPLE_OFFSET / iResolution.xy;
+        fragColor += texture2D(iChannel0, offset + lens);
+        total += NUM_ONE;
+      }
+    }
+    fragColor /= total;
+
+    float gradient = clamp((clamp(uv.y - NUM_HALF, NUM_ZERO, GRADIENT_RANGE) + GRADIENT_OFFSET) / NUM_TWO, NUM_ZERO, NUM_ONE) +
+      clamp((clamp(NUM_HALF - uv.y, NUM_ZERO, GRADIENT_RANGE) + GRADIENT_OFFSET) / NUM_TWO, NUM_ZERO, NUM_ONE);
+    fragColor = clamp(fragColor + vec4(gradient) + vec4(LIGHTING_INTENSITY), NUM_ZERO, NUM_ONE);
+  }
+
+  void main() {
+    mainImage(gl_FragColor, gl_FragCoord.xy);
+  }
+</script>
+
+    <script type="module" src="js/app.js"></script>
+</body>
+</html>
